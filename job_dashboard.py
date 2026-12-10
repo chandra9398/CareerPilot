@@ -1163,6 +1163,40 @@ def render_dashboard_html(data: dict[str, Any], live_api: bool = False) -> str:
   body.dark .card-pink .label {{ color: #f9a8d4; }}
   body.dark .card-cyan {{ background: linear-gradient(180deg, #0f2530 0%, #083344 100%); border-color: #0e7490; border-top-color: #06b6d4; }}
   body.dark .card-cyan .label {{ color: #67e8f9; }}
+  .guide-box {{
+    background: linear-gradient(135deg, #eff6ff 0%, #f5f3ff 100%);
+    border: 1px solid #bfdbfe;
+    border-radius: 10px;
+    padding: 9px 12px;
+    margin-bottom: 10px;
+    font-size: 12.5px;
+    line-height: 1.5;
+    color: var(--text);
+  }}
+  .guide-box summary {{
+    cursor: pointer;
+    font-weight: 700;
+    color: #1d4ed8;
+    list-style: none;
+  }}
+  .guide-box summary::-webkit-details-marker {{ display: none; }}
+  .key-code {{
+    font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 12px;
+    padding: 3px 8px;
+    border-radius: 6px;
+    background: rgba(15, 23, 42, 0.06);
+    border: 1px solid var(--border);
+    user-select: all;
+    word-break: break-all;
+  }}
+  body.dark .guide-box {{
+    background: rgba(59, 130, 246, 0.10);
+    border-color: rgba(59, 130, 246, 0.35);
+    color: #dbeafe;
+  }}
+  body.dark .guide-box summary {{ color: #93c5fd; }}
+  body.dark .key-code {{ background: rgba(255, 255, 255, 0.08); color: #e2e8f0; }}
   body.dark .tab {{ background: #131a2e; color: #93a3c8; border-color: #263255; }}
   body.dark .tab.active {{ background: linear-gradient(135deg, #2563eb 0%, #4f46e5 100%); color: #fff; border-color: #3b82f6; }}
   body.dark .tab-green {{ border-color: rgba(34,197,94,0.4); color: #86efac; background: rgba(34,197,94,0.08); }}
@@ -1209,6 +1243,22 @@ def render_dashboard_html(data: dict[str, Any], live_api: bool = False) -> str:
       <button class="btn-secondary" id="clear-gemini-btn" type="button">Clear</button>
       <span class="sub" id="gemini-status">Enter your Gemini API key to load all live jobs &amp; AI skill matching.</span>
     </div>
+    <details id="gemini-guide-box" class="guide-box" open>
+      <summary>&#9432; Quick Start Instructions &amp; Free Gemini API Key Setup (Click to toggle)</summary>
+      <div style="margin-top:6px;">
+        <div><strong>1. Instant Live Jobs (No Key Needed):</strong> 766 public jobs load automatically on open. Click <strong>Load All Live Jobs</strong> (or <strong>&#x21bb; Fresh Jobs</strong>) anytime to sync <strong>3,700+</strong> live open roles across India &amp; global boards.</div>
+        <div><strong>2. Add Your Own Free Gemini API Key (For AI Skill Extraction):</strong> Create a free key at <a href="https://aistudio.google.com/apikey" target="_blank" rel="noopener" style="color:var(--blue);font-weight:600;">aistudio.google.com/apikey</a>, paste it into <strong>Gemini API Key</strong> above (stored only in your browser), and click <strong>Access &amp; Show All Jobs</strong>.</div>
+        <div><strong>3. Match Your Resume:</strong> Upload your <code>.pdf</code>, <code>.docx</code>, <code>.md</code>, or <code>.txt</code> resume below and click <strong>Upload &amp; Show Matching Jobs</strong>.</div>
+        <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px;">
+          <strong>Quick Actions:</strong>
+          <code id="aistudio-url-code" class="key-code">https://aistudio.google.com/apikey</code>
+          <button class="btn-secondary" id="copy-aistudio-btn" type="button" style="padding:4px 10px;font-size:12px;">Copy Key Link</button>
+          <button class="btn-secondary" id="copy-entered-key-btn" type="button" style="padding:4px 10px;font-size:12px;">Copy Saved Key</button>
+          <button class="btn-primary" id="load-all-live-btn" type="button" style="padding:4px 10px;font-size:12px;">Load All Live Jobs (3,700+)</button>
+          <span class="sub" id="copy-key-status"></span>
+        </div>
+      </div>
+    </details>
     <div class="resume-row">
       <span class="resume-title">Resume Matcher:</span>
       <input id="resume-file" type="file" accept=".pdf,.docx,.md,.txt" />
@@ -1560,17 +1610,26 @@ function saveWebState() {{
   try {{
     const statuses = {{}};
     for (const j of DATA.jobs) {{
-      if (j.status) statuses[j.id] = j.status;
+      if (j.status && j.status !== 'new') statuses[j.id] = j.status;
     }}
-    const payload = {{
+    const basePayload = {{
       activeResume: DATA.activeResume || null,
       hubProfile: DATA.hubProfile || {{}},
       answersList: DATA.answersList || [],
       statuses,
       tracking: window._webTracking || {{}},
-      extraJobs: (DATA.jobs || []).filter(j => String(j.id || '').startsWith('web-')).slice(0, 400),
     }};
-    localStorage.setItem(WEB_STATE_KEY, JSON.stringify(payload));
+    const webExtra = (DATA.jobs || []).filter(j => String(j.id || '').startsWith('web-')).map(j => ({{
+      id: j.id, company: j.company, title: j.title, location: j.location,
+      url: j.url, apply_url: j.apply_url, status: j.status, ats: j.ats,
+      source: j.source, postedAt: j.postedAt, indiaCity: j.indiaCity,
+      expLevel: j.expLevel, expMin: j.expMin, expMax: j.expMax, expLabel: j.expLabel
+    }}));
+    try {{
+      localStorage.setItem(WEB_STATE_KEY, JSON.stringify({{ ...basePayload, extraJobs: webExtra.slice(0, 2000) }}));
+    }} catch (_) {{
+      localStorage.setItem(WEB_STATE_KEY, JSON.stringify({{ ...basePayload, extraJobs: webExtra.slice(0, 400) }}));
+    }}
   }} catch (_) {{}}
 }}
 
@@ -2727,7 +2786,7 @@ function getSavedGeminiKey() {{
 async function extractSkillsWithGemini(resumeText) {{
   const apiKey = getSavedGeminiKey();
   if (!apiKey || !resumeText || resumeText.length < 30) return [];
-  const models = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.0-flash'];
+  const models = ['gemini-3.7-flash', 'gemini-flash-latest', 'gemini-3.5-flash', 'gemini-2.5-flash-lite'];
   const prompt = 'Extract up to 18 technical skills and target job titles (comma-separated lowercase keywords only, no extra text) from this resume:\\n\\n' + resumeText.slice(0, 4000);
   for (const model of models) {{
     try {{
@@ -2773,7 +2832,11 @@ async function connectGeminiAndLoadAllJobs() {{
   try {{
     const vr = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${{encodeURIComponent(key)}}`);
     if (!vr.ok) {{
-      renderGeminiStatus(false, `Invalid Gemini API key (HTTP ${{vr.status}}).`);
+      renderGeminiStatus(false, `Gemini key rejected/expired (HTTP ${{vr.status}}) — still loading public live jobs...`);
+      if (!LIVE_API) {{
+        await clientRefreshFreshJobs({{ includeGlobal: true, switchToAll: !DATA.activeResume }});
+      }}
+      renderGeminiStatus(false, `Invalid/expired Gemini key (HTTP ${{vr.status}}). Live jobs loaded (${{DATA.totalJobs}}); paste a fresh AIza... key from aistudio.google.com/apikey for AI matching.`);
       btn.disabled = false;
       btn.textContent = 'Access & Show All Jobs';
       return;
@@ -2817,6 +2880,69 @@ document.getElementById('clear-gemini-btn').addEventListener('click', () => {{
   const inp = document.getElementById('gemini-api-key');
   if (inp) inp.value = '';
   renderGeminiStatus(false, 'Gemini key cleared from this browser.');
+}});
+
+function copyTextFallback(text) {{
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  let ok = false;
+  try {{ ok = document.execCommand('copy'); }} catch (_) {{}}
+  document.body.removeChild(ta);
+  return ok;
+}}
+
+document.getElementById('copy-aistudio-btn')?.addEventListener('click', async () => {{
+  const linkText = (document.getElementById('aistudio-url-code')?.textContent || 'https://aistudio.google.com/apikey').trim();
+  const stEl = document.getElementById('copy-key-status');
+  let copied = false;
+  try {{
+    if (navigator.clipboard && navigator.clipboard.writeText) {{
+      await navigator.clipboard.writeText(linkText);
+      copied = true;
+    }}
+  }} catch (_) {{}}
+  if (!copied) copied = copyTextFallback(linkText);
+  if (stEl) {{
+    stEl.textContent = copied ? 'AI Studio URL copied! Create a free key & paste above.' : 'Copy failed — open the link above.';
+    stEl.style.color = copied ? '#15803d' : '';
+  }}
+}});
+
+document.getElementById('copy-entered-key-btn')?.addEventListener('click', async () => {{
+  const keyVal = (document.getElementById('gemini-api-key')?.value || getSavedGeminiKey() || '').trim();
+  const stEl = document.getElementById('copy-key-status');
+  if (!keyVal) {{
+    if (stEl) {{
+      stEl.textContent = 'No API key entered yet — paste yours above or get one from AI Studio.';
+      stEl.style.color = '#c2410c';
+    }}
+    return;
+  }}
+  let copied = false;
+  try {{
+    if (navigator.clipboard && navigator.clipboard.writeText) {{
+      await navigator.clipboard.writeText(keyVal);
+      copied = true;
+    }}
+  }} catch (_) {{}}
+  if (!copied) copied = copyTextFallback(keyVal);
+  if (stEl) {{
+    stEl.textContent = copied ? 'Your entered Gemini API key is copied!' : 'Copy failed.';
+    stEl.style.color = copied ? '#15803d' : '';
+  }}
+}});
+
+document.getElementById('load-all-live-btn')?.addEventListener('click', () => {{
+  if (!LIVE_API) {{
+    clientRefreshFreshJobs({{ includeGlobal: true, switchToAll: !DATA.activeResume }});
+  }} else {{
+    document.getElementById('refresh-jobs-btn')?.click();
+  }}
 }});
 
 async function clientRefreshFreshJobs(opts = {{}}) {{
@@ -2924,7 +3050,7 @@ async function clientRefreshFreshJobs(opts = {{}}) {{
 
 document.getElementById('refresh-jobs-btn').addEventListener('click', async () => {{
   if (!LIVE_API) {{
-    await clientRefreshFreshJobs();
+    await clientRefreshFreshJobs({{ includeGlobal: true, switchToAll: !DATA.activeResume }});
     return;
   }}
   const btn = document.getElementById('refresh-jobs-btn');

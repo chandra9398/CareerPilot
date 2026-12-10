@@ -3,18 +3,25 @@
 *AI-Powered Job Application Management*
 
 [![License: Personal Use Only](https://img.shields.io/badge/License-Personal%20Use%20Only-red.svg)](LICENSE)
-[![Live Dashboard](https://img.shields.io/badge/Live%20Dashboard-Open%20Now-2563eb?style=for-the-badge)](https://chandra9398.github.io/CareerPilot/)
+[![Live Dashboard](https://img.shields.io/badge/Live%20Dashboard-mcor--online.in-2563eb?style=for-the-badge)](https://mcor-online.in/)
 
 ### Direct Dashboard Links
-- **Online Dashboard Preview (Instant Open, No Setup):** **[https://chandra9398.github.io/CareerPilot/](https://chandra9398.github.io/CareerPilot/)**  
-  *(Interactive Light/Dark UI, filters, `.txt`/`.md` Resume Matcher, and Profile preview — zero personal data stored.)*
+- **Live Website (Instant Open, No Setup):** **[https://mcor-online.in/](https://mcor-online.in/)**  
+  *(Interactive Light/Dark UI, 766+ public roles + live job board sync, client-side `.pdf`/`.docx`/`.md`/`.txt` Resume Matcher, Saved Answers, and Profile preview — zero personal data stored; `chandra9398.github.io/CareerPilot` also redirects here.)*
 - **Full Local Live Dashboard (After Running `.\run_dashboard.bat`):** **[http://127.0.0.1:8787/](http://127.0.0.1:8787/)**  
   *(Full `.pdf`/`.docx` resume matching, `↻ Fresh Jobs` live scanners, SQLite persistence, and visible-Chrome Auto Apply.)*
+
+### Quick Instructions for Online Website (`https://mcor-online.in/`)
+1. Open **[https://mcor-online.in/](https://mcor-online.in/)** — **766 public roles** across India cities, LinkedIn, Naukri, Indeed, and tech boards load immediately, and clicking **Load All Live Jobs (3,700+)** (or **↻ Fresh Jobs**) syncs additional live global & India boards with zero setup.
+2. **Add Your Free Gemini API Key (Optional, for AI Skill Extraction):**
+   - Get a free key at **[aistudio.google.com/apikey](https://aistudio.google.com/apikey)** (copyable URL inside the dashboard's Quick Start box).
+   - Paste your key into the **Gemini API Key** bar at the top and click **Access & Show All Jobs** (stored only in your own browser's `localStorage`; never shared or committed to GitHub).
+3. Upload your `.pdf`, `.docx`, `.md`, or `.txt` resume in **Resume Matcher** and click **Upload & Show Matching Jobs** to view matched roles and % scores.
 
 CareerPilot is an all-in-one job discovery, resume matching, and automated application management platform. Anyone can clone this repository, upload their own resume, fill in their own profile details once, scan fresh roles across India and global career boards, and auto-fill applications in a visible Chrome window.
 
 > **100% Privacy & Local Data Guarantee:**  
-> This repository contains **zero** personal profile data, resumes, saved answers, databases, or API keys. Every piece of personal information you enter stays strictly on your own computer in gitignored local files.
+> This repository contains **zero** personal profile data, resumes, saved answers, or databases. Every piece of personal information you enter stays strictly in your browser or on your own computer in gitignored local files.
 
 ---
 
