@@ -28,6 +28,21 @@ CareerPilot is an all-in-one job discovery, resume matching, and automated appli
 git clone https://github.com/chandra9398/CareerPilot.git; if ($?) { cd CareerPilot; pip install -r requirements.txt; npm install --prefix career-ops; npx --prefix career-ops playwright install chromium; Copy-Item career-ops\.env.example career-ops\.env }
 ```
 
+### Complete Quick-Start Flow (After Cloning)
+1. **Add your Gemini API key** to `career-ops\.env` (optional for basic matching, used for AI evaluation):
+   ```powershell
+   notepad career-ops\.env
+   ```
+2. **Launch Visible Chrome + CareerPilot Dashboard** (`http://127.0.0.1:8787/`):
+   ```powershell
+   .\run_dashboard.bat
+   ```
+3. **Use the Dashboard (`http://127.0.0.1:8787/`):**
+   - Upload your own `.pdf` / `.docx` resume in **Resume Matcher** -> click **Upload & Show Matching Jobs**.
+   - Fill out **Profile Details** (7 steps) and click **Save Profile**.
+   - Click **↻ Fresh Jobs** in the header to scan portals, Indian companies, and LinkedIn and load fresh roles.
+   - Click **Auto Apply** (or **Start Auto Apply** / **Stop** / **Continue**) to open jobs in visible Chrome, fill your profile + attach your resume automatically, wait 30s if fields need input, and auto-fill `N/A` on any remaining blank fields.
+
 ### Windows CMD (Command Prompt)
 ```bat
 git clone https://github.com/chandra9398/CareerPilot.git && cd CareerPilot && pip install -r requirements.txt && npm install --prefix career-ops && npx --prefix career-ops playwright install chromium && copy career-ops\.env.example career-ops\.env
