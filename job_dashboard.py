@@ -1005,6 +1005,7 @@ def render_dashboard_html(data: dict[str, Any], live_api: bool = False) -> str:
   }}
   input[type="file"] {{ width: auto; max-width: 100%; }}
   #company-filter {{ border-color: #67e8f9; color: #0e7490; background: #f0fdff; font-weight: 500; }}
+  #role-filter {{ border-color: #d8b4fe; color: #6d28d9; background: #f5f3ff; font-weight: 500; }}
   input[type="search"] {{ flex: 1; min-width: 220px; }}
   .tabs {{ display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }}
   .tab {{
@@ -1150,6 +1151,7 @@ def render_dashboard_html(data: dict[str, Any], live_api: bool = False) -> str:
     background: #19223c; color: #e6ecff; border-color: #263255;
   }}
   body.dark #company-filter {{ background: rgba(6,182,212,0.12); border-color: rgba(6,182,212,0.45); color: #67e8f9; }}
+  body.dark #role-filter {{ background: rgba(168,85,247,0.14); border-color: rgba(168,85,247,0.45); color: #d8b4fe; }}
   body.dark th {{ background: #19223c; color: #93a3c8; }}
   body.dark tr:hover td {{ background: rgba(59,130,246,0.08); }}
   body.dark .comp-link {{ color: #22d3ee; }}
@@ -1287,6 +1289,9 @@ def render_dashboard_html(data: dict[str, Any], live_api: bool = False) -> str:
     </select>
     <select id="ats-filter">
       <option value="all">All ATS</option>
+    </select>
+    <select id="role-filter">
+      <option value="all">All Roles</option>
     </select>
     <select id="company-filter">
       <option value="all">All Companies</option>
@@ -1488,6 +1493,28 @@ const LIVE_API = {str(live_api).lower()};
 let DATA = {payload_json};
 const KNOWN_SKILLS = {known_skills_json};
 const ROLE_SYNONYMS = {role_synonyms_json};
+const ROLE_CATEGORIES = [
+  ['Data Engineer', /\\b(data\\s+engineer|etl|data\\s+pipeline|analytics\\s+engineer|big\\s+data|spark|pyspark|snowflake|databricks|hadoop|kafka|data\\s+warehouse)\\b/i],
+  ['Data Analyst / BI', /\\b(data\\s+analyst|business\\s+intelligence|bi\\s+(analyst|developer|engineer)|power\\s*bi|tableau|looker|reporting\\s+analyst|analytics\\s+specialist|product\\s+analyst|sql\\s+analyst)\\b/i],
+  ['AI / ML / Data Science', /\\b(machine\\s+learning|ml\\s+engineer|ai\\s+engineer|generative\\s+ai|llm|nlp|data\\s+scien(tist|ce)|deep\\s+learning|computer\\s+vision|research\\s+scientist|applied\\s+scientist)\\b/i],
+  ['Python / Automation', /\\b(python|automation\\s+engineer|rpa|workflow\\s+engineer|scripting)\\b/i],
+  ['Full Stack Developer', /\\b(full[\\s-]*stack|mern|mean)\\b/i],
+  ['Frontend Developer', /\\b(front[\\s-]*end|ui\\s+developer|react|angular|vue|javascript\\s+developer|web\\s+developer)\\b/i],
+  ['Backend Developer', /\\b(back[\\s-]*end|api\\s+developer|java\\s+developer|node\\.?js|golang|go\\s+developer|ruby|dotnet|\\.net|c\\+\\+|microservices|distributed\\s+systems)\\b/i],
+  ['Cloud / DevOps / SRE', /\\b(devops|devsecops|sre|site\\s+reliability|cloud\\s+(engineer|architect)|platform\\s+engineer|infrastructure|kubernetes|docker|terraform|aws|azure|gcp)\\b/i],
+  ['QA / Testing Engineer', /\\b(qa|quality\\s+assurance|sdet|test\\s+engineer|software\\s+tester|qa\\s+automation|manual\\s+testing)\\b/i],
+  ['Software Engineer', /\\b(software\\s+engineer|software\\s+developer|sde\\b|swe\\b|systems\\s+engineer|application\\s+developer|member\\s+of\\s+technical\\s+staff|mts\\b)\\b/i],
+  ['Product / Project / Ops', /\\b(product\\s+manager|program\\s+manager|project\\s+manager|scrum\\s+master|business\\s+analyst|operations|technical\\s+writer|solutions\\s+architect|customer\\s+success)\\b/i],
+];
+
+function getJobRoles(j) {{
+  const title = String(j?.title || '');
+  const matched = [];
+  for (const [label, re] of ROLE_CATEGORIES) {{
+    if (re.test(title)) matched.push(label);
+  }}
+  return matched.length ? matched : ['Other Roles'];
+}}
 let activeTab = DATA.activeResume ? 'matched' : 'all';
 
 function esc(s) {{
@@ -1594,6 +1621,25 @@ function renderHeaderAndCards() {{
   const atsList = [...new Set(DATA.jobs.map(j => j.ats).filter(Boolean))].sort();
   atsSel.innerHTML = '<option value="all">All ATS</option>' + atsList.map(a => `<option value="${{esc(a)}}">${{esc(a)}}</option>`).join('');
   if (atsList.includes(currentAts)) atsSel.value = currentAts;
+
+  const roleSel = document.getElementById('role-filter');
+  if (roleSel) {{
+    const currentRole = roleSel.value;
+    const roleCounts = {{}};
+    for (const j of DATA.jobs) {{
+      for (const r of getJobRoles(j)) {{
+        roleCounts[r] = (roleCounts[r] || 0) + 1;
+      }}
+    }}
+    const roleList = Object.keys(roleCounts).sort((a, b) => {{
+      if (a === 'Other Roles') return 1;
+      if (b === 'Other Roles') return -1;
+      return roleCounts[b] - roleCounts[a];
+    }});
+    roleSel.innerHTML = `<option value="all">All Roles (${{DATA.jobs.length}})</option>` +
+      roleList.map(r => `<option value="${{esc(r)}}">${{esc(r)}} (${{roleCounts[r]}})</option>`).join('');
+    if (roleList.includes(currentRole)) roleSel.value = currentRole;
+  }}
 
   const compSel = document.getElementById('company-filter');
   const currentComp = compSel.value;
@@ -2452,6 +2498,7 @@ function renderTable() {{
   const stFilter = document.getElementById('status-filter').value;
   const atsFilter = document.getElementById('ats-filter').value;
   const companyFilter = document.getElementById('company-filter').value;
+  const roleFilter = document.getElementById('role-filter')?.value || 'all';
   const cityFilter = document.getElementById('city-filter').value;
   const timeFilter = document.getElementById('time-filter').value;
   const expFilter = document.getElementById('exp-filter').value;
@@ -2472,6 +2519,7 @@ function renderTable() {{
     if (stFilter !== 'all' && statusBucket(j.status) !== stFilter) return false;
     if (atsFilter !== 'all' && j.ats !== atsFilter) return false;
     if (companyFilter !== 'all' && j.company !== companyFilter) return false;
+    if (roleFilter !== 'all' && !getJobRoles(j).includes(roleFilter)) return false;
     if (cityFilter === 'india-all' && !j.indiaCity) return false;
     if (cityFilter !== 'all' && cityFilter !== 'india-all' && j.indiaCity !== cityFilter) return false;
     if (expFilter === 'fresher' && j.expLevel !== 'fresher') return false;
@@ -2553,6 +2601,13 @@ document.getElementById('search').addEventListener('input', renderTable);
 document.getElementById('status-filter').addEventListener('change', renderTable);
 document.getElementById('ats-filter').addEventListener('change', renderTable);
 document.getElementById('company-filter').addEventListener('change', renderTable);
+document.getElementById('role-filter')?.addEventListener('change', () => {{
+  if (!DATA.activeResume && activeTab === 'matched') {{
+    activeTab = 'all';
+    renderHeaderAndCards();
+  }}
+  renderTable();
+}});
 document.getElementById('city-filter').addEventListener('change', renderTable);
 document.getElementById('time-filter').addEventListener('change', renderTable);
 document.getElementById('exp-filter').addEventListener('change', renderTable);
