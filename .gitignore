@@ -1,0 +1,44 @@
+# Personal credentials, resumes & profile data (NEVER commit)
+.env
+career-ops/.env
+cv.md
+career-ops/cv.md
+*.pdf
+*.docx
+*.doc
+*.db
+*.sqlite
+*.sqlite3
+.aihawk/
+__pycache__/
+*.pyc
+node_modules/
+career-ops/node_modules/
+
+# Personal runtime local state (keep only apply-queue.mjs & apply-tabs.mjs)
+career-ops/local/*
+!career-ops/local/apply-queue.mjs
+!career-ops/local/apply-tabs.mjs
+
+# Personal runtime data & generated dashboards
+career-ops/data/*
+!career-ops/data/.gitkeep
+!career-ops/data/offers/
+career-ops/data/offers/*
+!career-ops/data/offers/.gitkeep
+!career-ops/data/parser-output/
+career-ops/data/parser-output/*
+!career-ops/data/parser-output/.gitkeep
+
+career-ops/reports/*
+!career-ops/reports/.gitkeep
+career-ops/output/*
+!career-ops/output/.gitkeep
+career-ops/jds/*
+!career-ops/jds/.gitkeep
+career-ops/config/profile.yml
+career-ops/config/cv-facts.json
+career-ops/config/benchmarks.yml
+career-ops/interview-prep/sessions/*
+!career-ops/interview-prep/sessions/.gitkeep
+!career-ops/interview-prep/sessions/README.md
