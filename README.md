@@ -43,11 +43,6 @@ git clone https://github.com/chandra9398/CareerPilot.git; if ($?) { cd CareerPil
    - Click **↻ Fresh Jobs** in the header to scan portals, Indian companies, and LinkedIn and load fresh roles.
    - Click **Auto Apply** (or **Start Auto Apply** / **Stop** / **Continue**) to open jobs in visible Chrome, fill your profile + attach your resume automatically, wait 30s if fields need input, and auto-fill `N/A` on any remaining blank fields.
 
-### Windows CMD (Command Prompt)
-```bat
-git clone https://github.com/chandra9398/CareerPilot.git && cd CareerPilot && pip install -r requirements.txt && npm install --prefix career-ops && npx --prefix career-ops playwright install chromium && copy career-ops\.env.example career-ops\.env
-```
-
 ### macOS / Linux
 ```bash
 git clone https://github.com/chandra9398/CareerPilot.git && cd CareerPilot && pip install -r requirements.txt && npm install --prefix career-ops && npx --prefix career-ops playwright install chromium && cp career-ops/.env.example career-ops/.env
