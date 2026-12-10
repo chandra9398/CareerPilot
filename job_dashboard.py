@@ -817,6 +817,8 @@ def run_auto_apply_job(job_id: str, url: str, company: str = "", title: str = ""
 
 def render_dashboard_html(data: dict[str, Any], live_api: bool = False) -> str:
     payload_json = json.dumps(data).replace("</", "<\\/")
+    known_skills_json = json.dumps(KNOWN_SKILLS)
+    role_synonyms_json = json.dumps(ROLE_SYNONYMS)
     return f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -857,15 +859,15 @@ def render_dashboard_html(data: dict[str, Any], live_api: bool = False) -> str:
     justify-content: space-between;
     align-items: center;
     gap: 12px;
-    margin-bottom: 18px;
+    margin-bottom: 12px;
     background: linear-gradient(125deg, #ffffff 0%, #eff6ff 55%, #e0e7ff 82%, #f3e8ff 100%);
     border: 1px solid var(--border);
     border-radius: 14px;
-    padding: 16px 20px;
+    padding: 12px 18px;
     box-shadow: 0 2px 10px rgba(15, 23, 42, 0.04);
   }}
-  h1 {{ margin: 0; font-size: 22px; font-weight: 700; color: #0f172a; }}
-  .sub {{ color: var(--muted); font-size: 13px; margin-top: 4px; }}
+  h1 {{ margin: 0; font-size: 20px; font-weight: 700; color: #0f172a; }}
+  .sub {{ color: var(--muted); font-size: 12.5px; margin-top: 2px; }}
   #mode-badge {{
     background: #dcfce7;
     color: #15803d;
@@ -880,8 +882,8 @@ def render_dashboard_html(data: dict[str, Any], live_api: bool = False) -> str:
     background: #ffffff;
     border: 1px solid var(--border);
     border-radius: 12px;
-    padding: 16px;
-    margin-bottom: 18px;
+    padding: 12px 14px;
+    margin-bottom: 12px;
     box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
   }}
   .resume-row {{
@@ -948,16 +950,16 @@ def render_dashboard_html(data: dict[str, Any], live_api: bool = False) -> str:
   }}
   .cards {{
     display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
-    gap: 12px;
-    margin-bottom: 18px;
+    grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
+    gap: 10px;
+    margin-bottom: 12px;
   }}
   .card {{
     background: #ffffff;
     border: 1px solid var(--border);
     border-top: 3px solid var(--blue);
     border-radius: 12px;
-    padding: 14px 16px;
+    padding: 10px 12px;
     box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
   }}
   .card .label {{ font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; }}
@@ -983,12 +985,12 @@ def render_dashboard_html(data: dict[str, Any], live_api: bool = False) -> str:
   .controls {{
     display: flex;
     flex-wrap: wrap;
-    gap: 10px;
+    gap: 8px;
     align-items: center;
-    margin-bottom: 14px;
+    margin-bottom: 10px;
     background: #ffffff;
     border: 1px solid var(--border);
-    padding: 12px;
+    padding: 9px 11px;
     border-radius: 12px;
     box-shadow: 0 2px 8px rgba(15, 23, 42, 0.04);
   }}
@@ -1004,7 +1006,7 @@ def render_dashboard_html(data: dict[str, Any], live_api: bool = False) -> str:
   input[type="file"] {{ width: auto; max-width: 100%; }}
   #company-filter {{ border-color: #67e8f9; color: #0e7490; background: #f0fdff; font-weight: 500; }}
   input[type="search"] {{ flex: 1; min-width: 220px; }}
-  .tabs {{ display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }}
+  .tabs {{ display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }}
   .tab {{
     background: #ffffff;
     color: #334155;
@@ -1484,6 +1486,8 @@ def render_dashboard_html(data: dict[str, Any], live_api: bool = False) -> str:
 <script>
 const LIVE_API = {str(live_api).lower()};
 let DATA = {payload_json};
+const KNOWN_SKILLS = {known_skills_json};
+const ROLE_SYNONYMS = {role_synonyms_json};
 let activeTab = DATA.activeResume ? 'matched' : 'all';
 
 function esc(s) {{
@@ -1603,7 +1607,7 @@ function renderHeaderAndCards() {{
   if (compList.includes(currentComp)) compSel.value = currentComp;
 }}
 
-const WEB_STATE_KEY = 'careerpilot_web_state_v1';
+const WEB_STATE_KEY = 'careerpilot_web_state_v2';
 
 function saveWebState() {{
   if (LIVE_API) return;
@@ -1636,16 +1640,31 @@ function saveWebState() {{
 function loadWebState() {{
   if (LIVE_API) return;
   try {{
-    const raw = localStorage.getItem(WEB_STATE_KEY);
-    if (!raw) return;
+    let raw = localStorage.getItem(WEB_STATE_KEY);
+    if (!raw) {{
+      const v1Raw = localStorage.getItem('careerpilot_web_state_v1');
+      if (!v1Raw) return;
+      const v1 = JSON.parse(v1Raw);
+      if (v1.hubProfile) DATA.hubProfile = Object.assign({{}}, DATA.hubProfile || {{}}, v1.hubProfile);
+      if (Array.isArray(v1.answersList)) DATA.answersList = v1.answersList;
+      if (v1.activeResume) {{
+        DATA.activeResume = normalizeResumeObj(v1.activeResume);
+        scoreJobsInBrowser(DATA.activeResume);
+      }}
+      saveWebState();
+      return;
+    }}
     const st = JSON.parse(raw);
     if (Array.isArray(st.extraJobs) && st.extraJobs.length) {{
-      const seen = new Set(DATA.jobs.map(j => j.id));
+      const seen = new Set(DATA.jobs.map(j => `${{(j.company||'').toLowerCase()}}::${{(j.title||'').toLowerCase()}}`));
+      const seenIds = new Set(DATA.jobs.map(j => j.id));
       for (const ej of st.extraJobs) {{
-        if (ej && ej.id && !seen.has(ej.id)) {{
-          seen.add(ej.id);
-          DATA.jobs.push(ej);
-        }}
+        if (!ej || !ej.id || seenIds.has(ej.id)) continue;
+        const k = `${{(ej.company||'').toLowerCase()}}::${{(ej.title||'').toLowerCase()}}`;
+        if (seen.has(k)) continue;
+        seen.add(k);
+        seenIds.add(ej.id);
+        DATA.jobs.push(ej);
       }}
     }}
     if (st.statuses) {{
@@ -1657,8 +1676,8 @@ function loadWebState() {{
     if (Array.isArray(st.answersList)) DATA.answersList = st.answersList;
     if (st.tracking) window._webTracking = st.tracking;
     if (st.activeResume) {{
-      DATA.activeResume = st.activeResume;
-      if (Array.isArray(st.activeResume.skills)) scoreJobsInBrowser(st.activeResume.skills);
+      DATA.activeResume = normalizeResumeObj(st.activeResume);
+      scoreJobsInBrowser(DATA.activeResume);
     }}
     DATA.totalJobs = DATA.jobs.length;
     DATA.companiesCount = new Set(DATA.jobs.map(j => j.company).filter(Boolean)).size;
@@ -1694,34 +1713,131 @@ async function updateJobStatus(id, newStatus) {{
   }}
 }}
 
-function scoreJobsInBrowser(skills) {{
+function escapeRe(s) {{
+  return String(s || '').replace(/[.*+?^${{}}()|[\\]\\\\]/g, '\\\\$&');
+}}
+
+function hasTermBoundary(hayLower, term) {{
+  if (!hayLower || !term) return false;
+  const t = String(term).toLowerCase();
+  if (!hayLower.includes(t)) return false;
+  try {{
+    const re = new RegExp('(?<![a-z0-9])' + escapeRe(t) + '(?![a-z0-9])');
+    return re.test(hayLower);
+  }} catch (_) {{
+    const reFallback = new RegExp('(?:^|[^a-z0-9])' + escapeRe(t) + '(?:$|[^a-z0-9])');
+    return reFallback.test(hayLower);
+  }}
+}}
+
+function normalizeResumeObj(resObj) {{
+  if (Array.isArray(resObj)) resObj = {{ skills: resObj, keywords: resObj }};
+  const r = Object.assign({{}}, resObj || {{}});
+  const skills = Array.isArray(r.skills) ? r.skills : [];
+  if (!Array.isArray(r.keywords) || !r.keywords.length) r.keywords = [...new Set(skills)];
+  if (!Array.isArray(r.roleHints) || !r.roleHints.length) {{
+    const hints = [];
+    const skSet = new Set(skills);
+    for (const rk of Object.keys(ROLE_SYNONYMS)) {{
+      if (skSet.has(rk)) hints.push(rk);
+    }}
+    if (!hints.length && ['python', 'sql', 'etl', 'azure'].some(s => skSet.has(s))) {{
+      hints.push('software engineer', 'data engineer');
+    }}
+    r.roleHints = hints;
+  }}
+  if (!Array.isArray(r.locationHints)) {{
+    r.locationHints = ['india', 'bangalore', 'bengaluru', 'hyderabad', 'pune', 'mumbai', 'delhi', 'remote'];
+  }}
+  return r;
+}}
+
+function extractResumeProfileBrowser(text, filename) {{
+  const lower = String(text || '').replace(/\\s+/g, ' ').toLowerCase();
+  const skills = [];
+  for (const sk of KNOWN_SKILLS) {{
+    if (hasTermBoundary(lower, sk)) skills.push(sk);
+  }}
+  const roleHints = [];
+  for (const rk of Object.keys(ROLE_SYNONYMS)) {{
+    if (lower.includes(rk)) roleHints.push(rk);
+  }}
+  if (!roleHints.length && ['python', 'sql', 'etl', 'azure'].some(s => skills.includes(s))) {{
+    roleHints.push('software engineer', 'data engineer');
+  }}
+  const locHints = [];
+  for (const loc of ['india', 'bangalore', 'bengaluru', 'hyderabad', 'pune', 'mumbai', 'delhi', 'france', 'paris', 'remote']) {{
+    if (hasTermBoundary(lower, loc)) locHints.push(loc);
+  }}
+  const cleanName = String(filename || 'Resume').replace(/\\.(pdf|docx?|md|txt)$/i, '');
+  return {{
+    filename,
+    candidateName: cleanName,
+    skills: skills.slice(0, 30),
+    roleHints,
+    locationHints: locHints,
+    keywords: [...new Set(skills)],
+  }};
+}}
+
+function scoreJobsInBrowser(resumeOrSkills) {{
+  const resume = normalizeResumeObj(resumeOrSkills);
+  const keywords = resume.keywords || [];
+  const roleHints = resume.roleHints || [];
+  const locHints = resume.locationHints || [];
   for (const j of DATA.jobs) {{
-    const hay = `${{j.title || ''}} ${{j.location || ''}} ${{j.company || ''}}`.toLowerCase();
-    const matched = skills.filter(s => hay.includes(s));
-    let sc = matched.length * 24;
-    if (/engineer|analyst|developer|data|python|software|cloud|ai/i.test(j.title || '') && skills.length) sc += 25;
-    j.matchScore = Math.min(100, sc);
-    j.matchTier = j.matchScore >= 65 ? 'strong' : (j.matchScore >= 35 ? 'good' : (j.matchScore > 0 ? 'partial' : 'low'));
+    const titleL = String(j.title || '').toLowerCase();
+    const locL = String(j.location || '').toLowerCase();
+    const matched = [];
+    let titleScore = 0;
+    for (const kw of keywords) {{
+      if (hasTermBoundary(titleL, kw)) {{
+        matched.push(kw);
+        titleScore += 28;
+      }}
+    }}
+    for (const role of roleHints) {{
+      if (titleL.includes(role)) {{
+        if (!matched.includes(role)) matched.push(role);
+        titleScore += 40;
+      }} else {{
+        for (const syn of (ROLE_SYNONYMS[role] || [])) {{
+          if (hasTermBoundary(titleL, syn)) {{
+            if (!matched.includes(syn)) matched.push(syn);
+            titleScore += 18;
+          }}
+        }}
+      }}
+    }}
+    let score = titleScore;
+    if (score > 0 && (locL.includes('remote') || locHints.some(loc => locL.includes(loc)))) {{
+      score += 10;
+    }}
+    const finalScore = Math.min(100, score);
+    j.matchScore = finalScore;
+    j.matchTier = finalScore >= 65 ? 'strong' : (finalScore >= 35 ? 'good' : (finalScore > 0 ? 'partial' : 'low'));
     j.matchedTerms = matched.slice(0, 6);
   }}
 }}
 
 async function clientScoreText(text, filename) {{
-  const lower = (text || '').toLowerCase();
-  const vocab = ['python','sql','mysql','postgresql','postgres','mariadb','mongodb','etl','elt','data pipeline','data pipelines','data engineer','data engineering','data analyst','analytics','business intelligence','power bi','tableau','looker','azure','azure data factory','aws','gcp','bigquery','snowflake','databricks','spark','pyspark','kafka','airflow','dbt','pandas','numpy','linux','bash','automation','docker','kubernetes','git','fastapi','flask','django','node','javascript','typescript','react','java','go','machine learning','ml','ai','llm','nlp','excel','software engineer','backend','full stack','frontend','devops','cloud'];
-  let skills = vocab.filter(w => lower.includes(w));
-  const cleanName = String(filename || 'Resume').replace(/\\.(pdf|docx?|md|txt)$/i, '');
+  const profile = extractResumeProfileBrowser(text, filename);
   const geminiSkills = await extractSkillsWithGemini(text);
   if (geminiSkills.length) {{
-    const set = new Set([...skills, ...geminiSkills.map(s => s.toLowerCase())]);
-    skills = [...set];
+    const set = new Set([...profile.skills, ...geminiSkills.map(s => s.toLowerCase())]);
+    profile.skills = [...set].slice(0, 30);
+    profile.keywords = [...set];
   }}
-  DATA.activeResume = {{ filename, candidateName: cleanName, skills: skills.slice(0, 30) }};
-  scoreJobsInBrowser(skills);
+  DATA.activeResume = profile;
+  scoreJobsInBrowser(profile);
   saveWebState();
+  const guide = document.getElementById('gemini-guide-box');
+  if (guide) guide.open = false;
   activeTab = 'matched';
   renderHeaderAndCards();
   renderTable();
+  const wrap = document.getElementById('jobs-table-wrap');
+  if (wrap) wrap.scrollIntoView({{ behavior: 'smooth', block: 'nearest' }});
 }}
 
 async function extractDocxTextBrowser(buf) {{
@@ -1774,8 +1890,14 @@ async function loadPdfJs() {{
     s.onerror = () => reject(new Error('Could not load pdf.js'));
     document.head.appendChild(s);
   }});
-  if (window.pdfjsLib) {{
-    window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+  if (window.pdfjsLib && !window.pdfjsLib.GlobalWorkerOptions.workerSrc) {{
+    try {{
+      const wr = await fetch('https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js');
+      if (wr.ok) {{
+        const wText = await wr.text();
+        window.pdfjsLib.GlobalWorkerOptions.workerSrc = URL.createObjectURL(new Blob([wText], {{ type: 'application/javascript' }}));
+      }}
+    }} catch (_) {{}}
   }}
   return window.pdfjsLib;
 }}
@@ -1784,17 +1906,24 @@ async function extractPdfTextBrowser(buf) {{
   try {{
     const lib = await loadPdfJs();
     if (lib) {{
-      const pdf = await lib.getDocument({{ data: new Uint8Array(buf) }}).promise;
+      const opts = {{ data: new Uint8Array(buf) }};
+      if (!lib.GlobalWorkerOptions.workerSrc) opts.disableWorker = true;
+      let pdf;
+      try {{
+        pdf = await lib.getDocument(opts).promise;
+      }} catch (_) {{
+        pdf = await lib.getDocument({{ data: new Uint8Array(buf), disableWorker: true }}).promise;
+      }}
       let text = '';
       for (let i = 1; i <= pdf.numPages; i++) {{
         const page = await pdf.getPage(i);
         const content = await page.getTextContent();
-        text += ' ' + content.items.map(it => it.str || '').join(' ');
+        text += '\\n' + content.items.map(it => it.str || '').join(' ');
       }}
-      if (text.trim().length > 20) return text.trim();
+      const cleaned = text.replace(/\\s+/g, ' ').trim();
+      if (cleaned.length > 20) return cleaned;
     }}
   }} catch (_) {{}}
-  // Native fallback for uncompressed or ASCII text in PDF bytes
   const raw = new TextDecoder('latin1').decode(new Uint8Array(buf));
   const parts = [];
   const tjRe = /\\(([^()\\\\]{{2,200}})\\)\\s*Tj/g;
@@ -2245,6 +2374,40 @@ document.getElementById('add-indeed-btn').addEventListener('click', async () => 
   }}
 }});
 
+let _renderSeq = 0;
+function renderJobRowHtml(j) {{
+  const link = j.apply_url || j.url;
+  const score = j.matchScore ?? 0;
+  const tier = j.matchTier || 'low';
+  const terms = (j.matchedTerms || []).join(', ');
+  const stBucket = statusBucket(j.status);
+  const stCls = (j.status || '').toLowerCase() === 'saved' ? 'st-saved' : `st-${{stBucket}}`;
+  const stCell = `<select class="row-status ${{stCls}}" onchange="updateJobStatus('${{esc(j.id)}}', this.value)">
+        ${{['new','saved','filled','applied','shortlisted','interview','skipped','rejected'].map(s => `<option value="${{s}}" ${{j.status === s ? 'selected' : ''}}>${{s}}</option>`).join('')}}
+       </select>`;
+  const applyBtn = link
+    ? `<button class="btn-primary" style="padding:4px 9px;font-size:12px;" data-apply-id="${{esc(j.id)}}" onclick="autoApplyJob('${{esc(j.id)}}')">${{LIVE_API ? 'Auto Apply' : 'Apply'}}</button>`
+    : '';
+  return `<tr>
+    <td>
+      <span class="pill match-${{esc(tier)}}">${{score}}%</span>
+      ${{terms ? `<div class="terms">${{esc(terms)}}</div>` : ''}}
+    </td>
+    <td><strong class="comp-link" title="Filter by company" data-comp="${{esc(j.company)}}" onclick="selectCompanyFilter(this.dataset.comp)">${{esc(j.company)}}</strong></td>
+    <td>${{esc(j.title)}}${{j.expLevel === 'fresher' ? ' <div><span class="pill st-applied" style="margin-top:3px;font-size:10.5px;">Fresher / Entry</span></div>' : ''}}${{j.expLabel ? ` <div><span class="pill match-partial" style="margin-top:3px;font-size:10.5px;">${{esc(j.expLabel)}}</span></div>` : ''}}</td>
+    <td>${{esc(j.location || '—')}}</td>
+    <td><span class="pill ats">${{esc(j.ats)}}</span></td>
+    <td>${{stCell}}</td>
+    <td style="white-space:nowrap;">${{formatJobTiming(j)}}</td>
+    <td>${{esc(j.source)}}</td>
+    <td style="white-space:nowrap;display:flex;gap:6px;align-items:center;">
+      ${{applyBtn}}
+      <button class="btn-tracker" style="padding:4px 8px;font-size:12px;" onclick="openJobDetails('${{esc(j.id)}}')">Details</button>
+      ${{link ? `<a class="btn" href="${{esc(link)}}" target="_blank" rel="noopener">Open</a>` : '—'}}
+    </td>
+  </tr>`;
+}}
+
 function renderTable() {{
   const answersPanel = document.getElementById('answers-panel');
   const profilePanel = document.getElementById('profile-panel');
@@ -2363,39 +2526,19 @@ function renderTable() {{
   }}
   empty.style.display = 'none';
 
-  const supportedAts = new Set(['ashby', 'greenhouse', 'lever', 'workable', 'smartrecruiters']);
-  tbody.innerHTML = filtered.map(j => {{
-    const link = j.apply_url || j.url;
-    const score = j.matchScore ?? 0;
-    const tier = j.matchTier || 'low';
-    const terms = (j.matchedTerms || []).join(', ');
-    const stBucket = statusBucket(j.status);
-    const stCls = (j.status || '').toLowerCase() === 'saved' ? 'st-saved' : `st-${{stBucket}}`;
-    const stCell = `<select class="row-status ${{stCls}}" onchange="updateJobStatus('${{esc(j.id)}}', this.value)">
-          ${{['new','saved','filled','applied','shortlisted','interview','skipped','rejected'].map(s => `<option value="${{s}}" ${{j.status === s ? 'selected' : ''}}>${{s}}</option>`).join('')}}
-         </select>`;
-    const applyBtn = link
-      ? `<button class="btn-primary" style="padding:4px 9px;font-size:12px;" data-apply-id="${{esc(j.id)}}" onclick="autoApplyJob('${{esc(j.id)}}')">Auto Apply</button>`
-      : '';
-    return `<tr>
-      <td>
-        <span class="pill match-${{esc(tier)}}">${{score}}%</span>
-        ${{terms ? `<div class="terms">${{esc(terms)}}</div>` : ''}}
-      </td>
-      <td><strong class="comp-link" title="Filter by company" data-comp="${{esc(j.company)}}" onclick="selectCompanyFilter(this.dataset.comp)">${{esc(j.company)}}</strong></td>
-      <td>${{esc(j.title)}}${{j.expLevel === 'fresher' ? ' <div><span class="pill st-applied" style="margin-top:3px;font-size:10.5px;">Fresher / Entry</span></div>' : ''}}${{j.expLabel ? ` <div><span class="pill match-partial" style="margin-top:3px;font-size:10.5px;">${{esc(j.expLabel)}}</span></div>` : ''}}</td>
-      <td>${{esc(j.location || '—')}}</td>
-      <td><span class="pill ats">${{esc(j.ats)}}</span></td>
-      <td>${{stCell}}</td>
-      <td style="white-space:nowrap;">${{formatJobTiming(j)}}</td>
-      <td>${{esc(j.source)}}</td>
-      <td style="white-space:nowrap;display:flex;gap:6px;align-items:center;">
-        ${{applyBtn}}
-        <button class="btn-tracker" style="padding:4px 8px;font-size:12px;" onclick="openJobDetails('${{esc(j.id)}}')">Details</button>
-        ${{link ? `<a class="btn" href="${{esc(link)}}" target="_blank" rel="noopener">Open</a>` : '—'}}
-      </td>
-    </tr>`;
-  }}).join('');
+  const seq = ++_renderSeq;
+  tbody.innerHTML = filtered.slice(0, 150).map(renderJobRowHtml).join('');
+  if (filtered.length > 150) {{
+    let pos = 150;
+    function pumpRows() {{
+      if (seq !== _renderSeq) return;
+      const chunk = filtered.slice(pos, pos + 400).map(renderJobRowHtml).join('');
+      if (chunk) tbody.insertAdjacentHTML('beforeend', chunk);
+      pos += 400;
+      if (pos < filtered.length) requestAnimationFrame(pumpRows);
+    }}
+    requestAnimationFrame(pumpRows);
+  }}
 }}
 
 function selectCompanyFilter(name) {{
@@ -3036,7 +3179,7 @@ async function clientRefreshFreshJobs(opts = {{}}) {{
       added++;
     }}
   }}
-  if (DATA.activeResume?.skills) scoreJobsInBrowser(DATA.activeResume.skills);
+  if (DATA.activeResume) scoreJobsInBrowser(DATA.activeResume);
   if (opts.switchToAll) activeTab = 'all';
   DATA.totalJobs = DATA.jobs.length;
   DATA.companiesCount = new Set(DATA.jobs.map(j => j.company).filter(Boolean)).size;
@@ -3078,8 +3221,17 @@ document.getElementById('refresh-jobs-btn').addEventListener('click', async () =
 }});
 
 applyTheme((() => {{ try {{ return localStorage.getItem('careerops_theme'); }} catch (_) {{ return 'light'; }} }})() || 'light');
+if (!LIVE_API) {{
+  ['use-cv-btn', 'launch-browser-btn', 'apply-mode', 'auto-apply-start-btn', 'auto-apply-stop-btn', 'auto-apply-continue-btn'].forEach(id => {{
+    const el = document.getElementById(id);
+    if (el) el.style.display = 'none';
+  }});
+}}
 loadWebState();
 if (DATA.activeResume) activeTab = 'matched';
+if ((getSavedGeminiKey() || DATA.activeResume) && document.getElementById('gemini-guide-box')) {{
+  document.getElementById('gemini-guide-box').open = false;
+}}
 renderHeaderAndCards();
 renderTable();
 if (getSavedGeminiKey()) {{
