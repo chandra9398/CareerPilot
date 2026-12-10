@@ -2,7 +2,7 @@
 **Your Career. Your Next Opportunity.**  
 *AI-Powered Job Application Management*
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: Personal Use Only](https://img.shields.io/badge/License-Personal%20Use%20Only-red.svg)](LICENSE)
 
 CareerPilot is an all-in-one job discovery, resume matching, and automated application management platform. Anyone can clone this repository, upload their own resume, fill in their own profile details once, scan fresh roles across India and global career boards, and auto-fill applications in a visible Chrome window.
 
@@ -122,7 +122,9 @@ The following paths are ignored in `.gitignore` so every user keeps their person
 
 ---
 
-## License & Attribution
+## License & Terms of Use
 
-- Licensed under the **[MIT License](LICENSE)**.
-- Built on top of **[career-ops](career-ops/LICENSE)** (MIT License, Copyright © 2026 Santiago Fernández de Valderrama) with the CareerPilot Python Dashboard, AIHawk SQLite hub, Indian & global startup scanners, 7-step Profile Schema, and visible-browser ATS Auto Apply workflow.
+- **CareerPilot License — All Rights Reserved ([LICENSE](LICENSE)):** Copyright © 2026 **chandra9398** (`https://github.com/chandra9398/CareerPilot`).
+  - **Allowed:** You may clone (`git clone`) and run CareerPilot locally **strictly for your own personal job search**.
+  - **Not Allowed:** Do **not** re-upload, republish, redistribute, or host CareerPilot (or modified copies) on another GitHub account or external platform, and do not sell or commercialize it without written permission from `chandra9398`.
+- **Upstream Notice:** Base `career-ops/` components retain their original MIT notice in [career-ops/LICENSE](career-ops/LICENSE).

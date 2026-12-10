@@ -1,22 +1,24 @@
-MIT License
+CareerPilot Proprietary / Personal-Use-Only License
 
-Copyright (c) 2026 CareerPilot Contributors (https://github.com/chandra9398/CareerPilot)
-Includes components from career-ops — Copyright (c) 2026 Santiago Fernández de Valderrama (MIT License, see career-ops/LICENSE).
+Copyright (c) 2026 chandra9398 (https://github.com/chandra9398/CareerPilot)
+All Rights Reserved.
 
-Permission is hereby granted, free of charge, to any person obtaining a copy
-of this software and associated documentation files (the "Software"), to deal
-in the Software without restriction, including without limitation the rights
-to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
-copies of the Software, and to permit persons to whom the Software is
-furnished to do so, subject to the following conditions:
+1. PERMITTED USE (CLONE FOR PERSONAL JOB SEARCH ONLY)
+   Permission is granted strictly to clone and run this repository locally on your
+   own machine solely for your own personal, non-commercial job application workflow.
 
-The above copyright notice and this permission notice shall be included in all
-copies or substantial portions of the Software.
+2. RESTRICTIONS (NO RE-UPLOADS, NO REDISTRIBUTION)
+   Except as expressly permitted above, you may NOT:
+   - Re-upload, mirror, republish, or host CareerPilot (or modified copies of
+     CareerPilot's dashboard, UI, scanners, or automation scripts) under another
+     GitHub account, repository, or public platform without prior written consent
+     from the owner (chandra9398).
+   - Sell, sublicense, distribute, or offer this software as a paid or hosted
+     service.
+   - Remove or alter any copyright notices, branding, or license terms.
 
-THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
-IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
-AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
-LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
-OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
-SOFTWARE.
+3. THIRD-PARTY COMPONENTS
+   Upstream open-source files inside the `career-ops/` subdirectory remain
+   subject to their original MIT License (`career-ops/LICENSE`). All CareerPilot
+   dashboard files, Python backend/scanners, UI theme, profile schema, and custom
+   automation additions are strictly governed by this CareerPilot License.
