@@ -383,6 +383,13 @@
   </header>
 
   <section class="resume-panel">
+    <div class="resume-row" style="margin-bottom:10px;padding-bottom:10px;border-bottom:1px solid var(--border);">
+      <span class="resume-title">Gemini API Key:</span>
+      <input id="gemini-api-key" type="password" placeholder="Paste your GEMINI_API_KEY to unlock AI matching & all jobs" style="flex:1;min-width:210px;" />
+      <button class="btn-primary" id="connect-gemini-btn" type="button">Access &amp; Show All Jobs</button>
+      <button class="btn-secondary" id="clear-gemini-btn" type="button">Clear</button>
+      <span class="sub" id="gemini-status">Enter your Gemini API key to load all live jobs &amp; AI skill matching.</span>
+    </div>
     <div class="resume-row">
       <span class="resume-title">Resume Matcher:</span>
       <input id="resume-file" type="file" accept=".pdf,.docx,.md,.txt" />
@@ -821,11 +828,16 @@ function scoreJobsInBrowser(skills) {
   }
 }
 
-function clientScoreText(text, filename) {
+async function clientScoreText(text, filename) {
   const lower = (text || '').toLowerCase();
   const vocab = ['python','sql','mysql','postgresql','postgres','mariadb','mongodb','etl','elt','data pipeline','data pipelines','data engineer','data engineering','data analyst','analytics','business intelligence','power bi','tableau','looker','azure','azure data factory','aws','gcp','bigquery','snowflake','databricks','spark','pyspark','kafka','airflow','dbt','pandas','numpy','linux','bash','automation','docker','kubernetes','git','fastapi','flask','django','node','javascript','typescript','react','java','go','machine learning','ml','ai','llm','nlp','excel','software engineer','backend','full stack','frontend','devops','cloud'];
-  const skills = vocab.filter(w => lower.includes(w));
+  let skills = vocab.filter(w => lower.includes(w));
   const cleanName = String(filename || 'Resume').replace(/\.(pdf|docx?|md|txt)$/i, '');
+  const geminiSkills = await extractSkillsWithGemini(text);
+  if (geminiSkills.length) {
+    const set = new Set([...skills, ...geminiSkills.map(s => s.toLowerCase())]);
+    skills = [...set];
+  }
   DATA.activeResume = { filename, candidateName: cleanName, skills: skills.slice(0, 30) };
   scoreJobsInBrowser(skills);
   saveWebState();
@@ -939,7 +951,7 @@ document.getElementById('upload-btn').addEventListener('click', async () => {
         statusEl.textContent = 'Could not extract text from this file. Try a text-based PDF, DOCX, MD, or TXT.';
         return;
       }
-      clientScoreText(txt, file.name);
+      await clientScoreText(txt, file.name);
       return;
     } catch (err) {
       statusEl.textContent = 'Resume parse error: ' + err.message;
@@ -1887,19 +1899,126 @@ function inferBrowserExp(title) {
   return { expLevel: 'entry-friendly', expMin: null, expMax: null, expLabel: '' };
 }
 
-async function clientRefreshFreshJobs() {
+const GEMINI_KEY_STORAGE = 'careerpilot_gemini_key';
+
+function getSavedGeminiKey() {
+  try { return (localStorage.getItem(GEMINI_KEY_STORAGE) || '').trim(); } catch (_) { return ''; }
+}
+
+async function extractSkillsWithGemini(resumeText) {
+  const apiKey = getSavedGeminiKey();
+  if (!apiKey || !resumeText || resumeText.length < 30) return [];
+  const models = ['gemini-2.5-flash', 'gemini-flash-latest', 'gemini-2.0-flash'];
+  const prompt = 'Extract up to 18 technical skills and target job titles (comma-separated lowercase keywords only, no extra text) from this resume:\n\n' + resumeText.slice(0, 4000);
+  for (const model of models) {
+    try {
+      const res = await fetch(`https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(apiKey)}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contents: [{ parts: [{ text: prompt }] }] })
+      });
+      if (!res.ok) continue;
+      const out = await res.json();
+      const raw = out?.candidates?.[0]?.content?.parts?.[0]?.text || '';
+      if (raw) {
+        return raw.split(/[,\n]+/).map(s => s.trim().toLowerCase()).filter(s => s.length >= 2 && s.length <= 36).slice(0, 18);
+      }
+    } catch (_) {}
+  }
+  return [];
+}
+
+function renderGeminiStatus(connected, msg) {
+  const stEl = document.getElementById('gemini-status');
+  if (!stEl) return;
+  if (connected) {
+    stEl.innerHTML = `<span class="pill st-applied">${esc(msg || 'Gemini API Connected — All Jobs Unlocked')}</span>`;
+  } else {
+    stEl.textContent = msg || 'Enter your Gemini API key to load all live jobs & AI skill matching.';
+    stEl.style.color = msg && msg.toLowerCase().includes('invalid') ? '#dc2626' : '';
+  }
+}
+
+async function connectGeminiAndLoadAllJobs() {
+  const input = document.getElementById('gemini-api-key');
+  const btn = document.getElementById('connect-gemini-btn');
+  const logEl = document.getElementById('apply-log');
+  const key = (input?.value || getSavedGeminiKey() || '').trim();
+  if (!key) {
+    renderGeminiStatus(false, 'Please paste your Gemini API key first.');
+    return;
+  }
+  btn.disabled = true;
+  btn.textContent = 'Checking Key...';
+  renderGeminiStatus(false, 'Verifying Gemini API key...');
+  try {
+    const vr = await fetch(`https://generativelanguage.googleapis.com/v1beta/models?key=${encodeURIComponent(key)}`);
+    if (!vr.ok) {
+      renderGeminiStatus(false, `Invalid Gemini API key (HTTP ${vr.status}).`);
+      btn.disabled = false;
+      btn.textContent = 'Access & Show All Jobs';
+      return;
+    }
+    try { localStorage.setItem(GEMINI_KEY_STORAGE, key); } catch (_) {}
+    if (LIVE_API) {
+      await fetch('/api/set-gemini-key', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ apiKey: key })
+      }).catch(() => {});
+    }
+    renderGeminiStatus(true, 'Gemini Connected — Loading All Jobs...');
+    btn.textContent = 'Loading All Jobs...';
+    if (!LIVE_API) {
+      await clientRefreshFreshJobs({ includeGlobal: true, switchToAll: !DATA.activeResume });
+    } else {
+      const r = await fetch('/api/refresh-jobs', { method: 'POST' });
+      const out = await r.json();
+      if (out.data) DATA = out.data;
+      if (!DATA.activeResume) activeTab = 'all';
+      renderHeaderAndCards();
+      renderTable();
+      logEl.textContent = `Gemini connected! Loaded ${DATA.totalJobs} total job(s).`;
+    }
+    renderGeminiStatus(true, `Gemini Connected (${DATA.totalJobs} jobs loaded)`);
+  } catch (err) {
+    renderGeminiStatus(false, 'Gemini check failed: ' + err.message);
+  } finally {
+    btn.disabled = false;
+    btn.textContent = 'Access & Show All Jobs';
+  }
+}
+
+document.getElementById('connect-gemini-btn').addEventListener('click', connectGeminiAndLoadAllJobs);
+document.getElementById('gemini-api-key').addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') connectGeminiAndLoadAllJobs();
+});
+document.getElementById('clear-gemini-btn').addEventListener('click', () => {
+  try { localStorage.removeItem(GEMINI_KEY_STORAGE); } catch (_) {}
+  const inp = document.getElementById('gemini-api-key');
+  if (inp) inp.value = '';
+  renderGeminiStatus(false, 'Gemini key cleared from this browser.');
+});
+
+async function clientRefreshFreshJobs(opts = {}) {
+  const includeGlobal = Boolean(opts.includeGlobal || getSavedGeminiKey());
   const btn = document.getElementById('refresh-jobs-btn');
   const logEl = document.getElementById('apply-log');
   btn.disabled = true;
   btn.textContent = 'Scanning Fresh Jobs...';
-  logEl.textContent = 'Fetching live open roles across Indian tech companies...';
+  logEl.textContent = includeGlobal
+    ? 'Fetching ALL open jobs across India & Global boards...'
+    : 'Fetching live open roles across Indian tech companies...';
   const ghBoards = [
     ['Razorpay', 'razorpaysoftwareprivatelimited'], ['Zenoti', 'zenoti'], ['Postman', 'postman'],
     ['BrowserStack', 'browserstack'], ['Druva', 'druva'], ['InMobi', 'inmobi'],
-    ['HighRadius', 'highradius'], ['Observe.AI', 'observeai'], ['MongoDB', 'mongodb'], ['Databricks', 'databricks']
+    ['HighRadius', 'highradius'], ['Observe.AI', 'observeai'], ['MongoDB', 'mongodb'], ['Databricks', 'databricks'],
+    ['Stripe', 'stripe'], ['Rubrik', 'rubrik'], ['Celonis', 'celonis'], ['Fivetran', 'fivetran'],
+    ['Netskope', 'netskope'], ['Elastic', 'elastic'], ['Twilio', 'twilio']
   ];
   const lvBoards = [['Paytm', 'paytm'], ['Meesho', 'meesho'], ['CRED', 'cred'], ['Zeta', 'zeta']];
-  const abBoards = [['Atlan', 'atlan'], ['Hasura', 'hasura']];
+  const abBoards = [['Atlan', 'atlan'], ['Hasura', 'hasura'], ['Snowflake', 'snowflake']];
+  const srBoards = [['Freshworks', 'Freshworks'], ['Publicis Sapient', 'PublicisSapient']];
 
   const fetched = [];
   const tasks = [
@@ -1910,8 +2029,8 @@ async function clientRefreshFreshJobs() {
       for (const j of (d.jobs || [])) {
         const loc = j.location?.name || '';
         const city = inferBrowserCity(loc);
-        if (!city) continue;
-        fetched.push({ id: 'web-gh-' + j.id, company: comp, title: j.title || '', location: loc, url: j.absolute_url || '', apply_url: j.absolute_url || '', status: 'new', ats: 'greenhouse', source: 'startups-india', postedAt: j.updated_at || '', indiaCity: city, ...inferBrowserExp(j.title) });
+        if (!includeGlobal && !city) continue;
+        fetched.push({ id: 'web-gh-' + j.id, company: comp, title: j.title || '', location: loc, url: j.absolute_url || '', apply_url: j.absolute_url || '', status: 'new', ats: 'greenhouse', source: city ? 'startups-india' : 'career-ops-scan', postedAt: j.updated_at || '', indiaCity: city, ...inferBrowserExp(j.title) });
       }
     }),
     ...lvBoards.map(async ([comp, slug]) => {
@@ -1921,8 +2040,8 @@ async function clientRefreshFreshJobs() {
       for (const j of (Array.isArray(arr) ? arr : [])) {
         const loc = j.categories?.location || '';
         const city = inferBrowserCity(loc);
-        if (!city) continue;
-        fetched.push({ id: 'web-lv-' + j.id, company: comp, title: j.text || '', location: loc, url: j.hostedUrl || '', apply_url: j.applyUrl || j.hostedUrl || '', status: 'new', ats: 'lever', source: 'startups-india', postedAt: j.createdAt ? new Date(j.createdAt).toISOString() : '', indiaCity: city, ...inferBrowserExp(j.text) });
+        if (!includeGlobal && !city) continue;
+        fetched.push({ id: 'web-lv-' + j.id, company: comp, title: j.text || '', location: loc, url: j.hostedUrl || '', apply_url: j.applyUrl || j.hostedUrl || '', status: 'new', ats: 'lever', source: city ? 'startups-india' : 'career-ops-scan', postedAt: j.createdAt ? new Date(j.createdAt).toISOString() : '', indiaCity: city, ...inferBrowserExp(j.text) });
       }
     }),
     ...abBoards.map(async ([comp, slug]) => {
@@ -1932,11 +2051,34 @@ async function clientRefreshFreshJobs() {
       for (const j of (d.jobs || [])) {
         const loc = j.location || '';
         const city = inferBrowserCity(loc);
-        if (!city) continue;
-        fetched.push({ id: 'web-ab-' + (j.id || j.jobUrl), company: comp, title: j.title || '', location: loc, url: j.jobUrl || '', apply_url: j.applyUrl || j.jobUrl || '', status: 'new', ats: 'ashby', source: 'startups-india', postedAt: j.publishedAt || '', indiaCity: city, ...inferBrowserExp(j.title) });
+        if (!includeGlobal && !city) continue;
+        fetched.push({ id: 'web-ab-' + (j.id || j.jobUrl), company: comp, title: j.title || '', location: loc, url: j.jobUrl || '', apply_url: j.applyUrl || j.jobUrl || '', status: 'new', ats: 'ashby', source: city ? 'startups-india' : 'career-ops-scan', postedAt: j.publishedAt || '', indiaCity: city, ...inferBrowserExp(j.title) });
+      }
+    }),
+    ...srBoards.map(async ([comp, slug]) => {
+      const r = await fetch(`https://api.smartrecruiters.com/v1/companies/${slug}/postings?limit=50`);
+      if (!r.ok) return;
+      const d = await r.json();
+      for (const j of (d.content || [])) {
+        const loc = [j.location?.city, j.location?.region, j.location?.country].filter(Boolean).join(', ');
+        const city = inferBrowserCity(loc);
+        if (!includeGlobal && !city) continue;
+        const jobUrl = `https://jobs.smartrecruiters.com/${slug}/${j.id}`;
+        fetched.push({ id: 'web-sr-' + j.id, company: comp, title: j.name || '', location: loc, url: jobUrl, apply_url: jobUrl, status: 'new', ats: 'smartrecruiters', source: city ? 'startups-india' : 'career-ops-scan', postedAt: j.releasedDate || '', indiaCity: city, ...inferBrowserExp(j.name) });
       }
     }),
   ];
+  if (includeGlobal) {
+    tasks.push((async () => {
+      const r = await fetch('https://remotive.com/api/remote-jobs?limit=60');
+      if (!r.ok) return;
+      const d = await r.json();
+      for (const j of (d.jobs || [])) {
+        const loc = j.candidate_required_location || 'Remote';
+        fetched.push({ id: 'web-rem-' + j.id, company: j.company_name || 'Remote Co', title: j.title || '', location: loc, url: j.url || '', apply_url: j.url || '', status: 'new', ats: 'other', source: 'career-ops-scan', postedAt: j.publication_date || '', indiaCity: inferBrowserCity(loc), ...inferBrowserExp(j.title) });
+      }
+    })());
+  }
 
   await Promise.allSettled(tasks);
   const existingKeys = new Set(DATA.jobs.map(j => `${(j.company||'').toLowerCase()}::${(j.title||'').toLowerCase()}`));
@@ -1950,12 +2092,13 @@ async function clientRefreshFreshJobs() {
     }
   }
   if (DATA.activeResume?.skills) scoreJobsInBrowser(DATA.activeResume.skills);
+  if (opts.switchToAll) activeTab = 'all';
   DATA.totalJobs = DATA.jobs.length;
   DATA.companiesCount = new Set(DATA.jobs.map(j => j.company).filter(Boolean)).size;
   saveWebState();
   renderHeaderAndCards();
   renderTable();
-  logEl.textContent = `Fresh jobs synced live: +${added} Indian role(s) added (${DATA.totalJobs} total tracked).`;
+  logEl.textContent = `Fresh jobs synced live: +${added} role(s) added (${DATA.totalJobs} total across ${DATA.companiesCount} companies).`;
   btn.disabled = false;
   btn.innerHTML = '&#x21bb; Fresh Jobs';
 }
@@ -1994,6 +2137,14 @@ loadWebState();
 if (DATA.activeResume) activeTab = 'matched';
 renderHeaderAndCards();
 renderTable();
+if (getSavedGeminiKey()) {
+  const gInp = document.getElementById('gemini-api-key');
+  if (gInp) gInp.value = getSavedGeminiKey();
+  renderGeminiStatus(true, `Gemini Connected (${DATA.totalJobs} jobs loaded)`);
+  if (!LIVE_API && DATA.jobs.length <= 10) {
+    clientRefreshFreshJobs({ includeGlobal: true, switchToAll: !DATA.activeResume });
+  }
+}
 </script>
 </body>
 </html>
