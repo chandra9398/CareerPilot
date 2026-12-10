@@ -3,6 +3,13 @@
 *AI-Powered Job Application Management*
 
 [![License: Personal Use Only](https://img.shields.io/badge/License-Personal%20Use%20Only-red.svg)](LICENSE)
+[![Live Dashboard](https://img.shields.io/badge/Live%20Dashboard-Open%20Now-2563eb?style=for-the-badge)](https://chandra9398.github.io/CareerPilot/)
+
+### Direct Dashboard Links
+- **Online Dashboard Preview (Instant Open, No Setup):** **[https://chandra9398.github.io/CareerPilot/](https://chandra9398.github.io/CareerPilot/)**  
+  *(Interactive Light/Dark UI, filters, `.txt`/`.md` Resume Matcher, and Profile preview — zero personal data stored.)*
+- **Full Local Live Dashboard (After Running `.\run_dashboard.bat`):** **[http://127.0.0.1:8787/](http://127.0.0.1:8787/)**  
+  *(Full `.pdf`/`.docx` resume matching, `↻ Fresh Jobs` live scanners, SQLite persistence, and visible-Chrome Auto Apply.)*
 
 CareerPilot is an all-in-one job discovery, resume matching, and automated application management platform. Anyone can clone this repository, upload their own resume, fill in their own profile details once, scan fresh roles across India and global career boards, and auto-fill applications in a visible Chrome window.
 
