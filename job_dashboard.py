@@ -999,7 +999,9 @@ def render_dashboard_html(data: dict[str, Any], live_api: bool = False) -> str:
     border-radius: 8px;
     padding: 8px 12px;
     font-size: 13px;
+    max-width: 100%;
   }}
+  input[type="file"] {{ width: auto; max-width: 100%; }}
   #company-filter {{ border-color: #67e8f9; color: #0e7490; background: #f0fdff; font-weight: 500; }}
   input[type="search"] {{ flex: 1; min-width: 220px; }}
   .tabs {{ display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }}
@@ -1476,7 +1478,7 @@ function renderResumePanel() {{
 
 function renderHeaderAndCards() {{
   document.getElementById('gen-at').textContent = DATA.generatedAt;
-  document.getElementById('mode-badge').textContent = LIVE_API ? 'Live server mode' : 'Static snapshot mode';
+  document.getElementById('mode-badge').textContent = LIVE_API ? 'Live server mode' : 'Live Web Mode';
   renderResumePanel();
 
   const counts = {{ applied: 0, new: 0, saved: 0, interview: 0, skipped: 0 }};
@@ -1544,9 +1546,68 @@ function renderHeaderAndCards() {{
   if (compList.includes(currentComp)) compSel.value = currentComp;
 }}
 
+const WEB_STATE_KEY = 'careerpilot_web_state_v1';
+
+function saveWebState() {{
+  if (LIVE_API) return;
+  try {{
+    const statuses = {{}};
+    for (const j of DATA.jobs) {{
+      if (j.status) statuses[j.id] = j.status;
+    }}
+    const payload = {{
+      activeResume: DATA.activeResume || null,
+      hubProfile: DATA.hubProfile || {{}},
+      answersList: DATA.answersList || [],
+      statuses,
+      tracking: window._webTracking || {{}},
+      extraJobs: (DATA.jobs || []).filter(j => String(j.id || '').startsWith('web-')).slice(0, 400),
+    }};
+    localStorage.setItem(WEB_STATE_KEY, JSON.stringify(payload));
+  }} catch (_) {{}}
+}}
+
+function loadWebState() {{
+  if (LIVE_API) return;
+  try {{
+    const raw = localStorage.getItem(WEB_STATE_KEY);
+    if (!raw) return;
+    const st = JSON.parse(raw);
+    if (Array.isArray(st.extraJobs) && st.extraJobs.length) {{
+      const seen = new Set(DATA.jobs.map(j => j.id));
+      for (const ej of st.extraJobs) {{
+        if (ej && ej.id && !seen.has(ej.id)) {{
+          seen.add(ej.id);
+          DATA.jobs.push(ej);
+        }}
+      }}
+    }}
+    if (st.statuses) {{
+      for (const j of DATA.jobs) {{
+        if (st.statuses[j.id]) j.status = st.statuses[j.id];
+      }}
+    }}
+    if (st.hubProfile) DATA.hubProfile = Object.assign({{}}, DATA.hubProfile || {{}}, st.hubProfile);
+    if (Array.isArray(st.answersList)) DATA.answersList = st.answersList;
+    if (st.tracking) window._webTracking = st.tracking;
+    if (st.activeResume) {{
+      DATA.activeResume = st.activeResume;
+      if (Array.isArray(st.activeResume.skills)) scoreJobsInBrowser(st.activeResume.skills);
+    }}
+    DATA.totalJobs = DATA.jobs.length;
+    DATA.companiesCount = new Set(DATA.jobs.map(j => j.company).filter(Boolean)).size;
+  }} catch (_) {{}}
+}}
+
 async function updateJobStatus(id, newStatus) {{
-  if (!LIVE_API) return;
   const job = DATA.jobs.find(j => j.id === id);
+  if (!LIVE_API) {{
+    if (job) job.status = newStatus;
+    saveWebState();
+    renderHeaderAndCards();
+    renderTable();
+    return;
+  }}
   const res = await fetch('/api/status', {{
     method: 'POST',
     headers: {{ 'Content-Type': 'application/json' }},
@@ -1567,23 +1628,108 @@ async function updateJobStatus(id, newStatus) {{
   }}
 }}
 
-function clientScoreText(text, filename) {{
-  const lower = text.toLowerCase();
-  const vocab = ['python','sql','mysql','etl','azure','azure data factory','power bi','pandas','linux','data engineer','software engineer','analyst','analytics','automation','aws','gcp','spark','docker','react','typescript','node','ai','ml'];
-  const skills = vocab.filter(w => lower.includes(w));
-  DATA.activeResume = {{ filename, candidateName: filename, skills }};
+function scoreJobsInBrowser(skills) {{
   for (const j of DATA.jobs) {{
-    const hay = `${{j.title}} ${{j.location}}`.toLowerCase();
+    const hay = `${{j.title || ''}} ${{j.location || ''}} ${{j.company || ''}}`.toLowerCase();
     const matched = skills.filter(s => hay.includes(s));
-    let sc = matched.length * 25;
-    if (/engineer|analyst|developer|data|python|software/i.test(j.title || '') && skills.length) sc += 25;
+    let sc = matched.length * 24;
+    if (/engineer|analyst|developer|data|python|software|cloud|ai/i.test(j.title || '') && skills.length) sc += 25;
     j.matchScore = Math.min(100, sc);
     j.matchTier = j.matchScore >= 65 ? 'strong' : (j.matchScore >= 35 ? 'good' : (j.matchScore > 0 ? 'partial' : 'low'));
-    j.matchedTerms = matched;
+    j.matchedTerms = matched.slice(0, 6);
   }}
+}}
+
+function clientScoreText(text, filename) {{
+  const lower = (text || '').toLowerCase();
+  const vocab = ['python','sql','mysql','postgresql','postgres','mariadb','mongodb','etl','elt','data pipeline','data pipelines','data engineer','data engineering','data analyst','analytics','business intelligence','power bi','tableau','looker','azure','azure data factory','aws','gcp','bigquery','snowflake','databricks','spark','pyspark','kafka','airflow','dbt','pandas','numpy','linux','bash','automation','docker','kubernetes','git','fastapi','flask','django','node','javascript','typescript','react','java','go','machine learning','ml','ai','llm','nlp','excel','software engineer','backend','full stack','frontend','devops','cloud'];
+  const skills = vocab.filter(w => lower.includes(w));
+  const cleanName = String(filename || 'Resume').replace(/\\.(pdf|docx?|md|txt)$/i, '');
+  DATA.activeResume = {{ filename, candidateName: cleanName, skills: skills.slice(0, 30) }};
+  scoreJobsInBrowser(skills);
+  saveWebState();
   activeTab = 'matched';
   renderHeaderAndCards();
   renderTable();
+}}
+
+async function extractDocxTextBrowser(buf) {{
+  const view = new DataView(buf);
+  const bytes = new Uint8Array(buf);
+  const dec = new TextDecoder('utf-8');
+  let eocd = -1;
+  for (let i = bytes.length - 22; i >= Math.max(0, bytes.length - 65558); i--) {{
+    if (view.getUint32(i, true) === 0x06054b50) {{ eocd = i; break; }}
+  }}
+  if (eocd < 0) return dec.decode(bytes);
+  const cdSize = view.getUint32(eocd + 12, true);
+  const cdOffset = view.getUint32(eocd + 16, true);
+  let pos = cdOffset;
+  while (pos < cdOffset + cdSize && pos + 46 <= bytes.length) {{
+    if (view.getUint32(pos, true) !== 0x02014b50) break;
+    const compMethod = view.getUint16(pos + 10, true);
+    const compSize = view.getUint32(pos + 20, true);
+    const fnLen = view.getUint16(pos + 28, true);
+    const exLen = view.getUint16(pos + 30, true);
+    const cmLen = view.getUint16(pos + 32, true);
+    const lhOffset = view.getUint32(pos + 42, true);
+    const name = dec.decode(bytes.subarray(pos + 46, pos + 46 + fnLen));
+    pos += 46 + fnLen + exLen + cmLen;
+    if (name === 'word/document.xml') {{
+      const lFnLen = view.getUint16(lhOffset + 26, true);
+      const lExLen = view.getUint16(lhOffset + 28, true);
+      const dataStart = lhOffset + 30 + lFnLen + lExLen;
+      const chunk = bytes.subarray(dataStart, dataStart + compSize);
+      let xml = '';
+      if (compMethod === 0) {{
+        xml = dec.decode(chunk);
+      }} else if (compMethod === 8 && typeof DecompressionStream !== 'undefined') {{
+        const ds = new DecompressionStream('deflate-raw');
+        const out = await new Response(new Blob([chunk]).stream().pipeThrough(ds)).arrayBuffer();
+        xml = dec.decode(out);
+      }}
+      return xml.replace(/<w:p\\b[^>]*>/g, '\\n').replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/\\s+/g, ' ').trim();
+    }}
+  }}
+  return '';
+}}
+
+async function loadPdfJs() {{
+  if (window.pdfjsLib) return window.pdfjsLib;
+  await new Promise((resolve, reject) => {{
+    const s = document.createElement('script');
+    s.src = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js';
+    s.onload = resolve;
+    s.onerror = () => reject(new Error('Could not load pdf.js'));
+    document.head.appendChild(s);
+  }});
+  if (window.pdfjsLib) {{
+    window.pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+  }}
+  return window.pdfjsLib;
+}}
+
+async function extractPdfTextBrowser(buf) {{
+  try {{
+    const lib = await loadPdfJs();
+    if (lib) {{
+      const pdf = await lib.getDocument({{ data: new Uint8Array(buf) }}).promise;
+      let text = '';
+      for (let i = 1; i <= pdf.numPages; i++) {{
+        const page = await pdf.getPage(i);
+        const content = await page.getTextContent();
+        text += ' ' + content.items.map(it => it.str || '').join(' ');
+      }}
+      if (text.trim().length > 20) return text.trim();
+    }}
+  }} catch (_) {{}}
+  // Native fallback for uncompressed or ASCII text in PDF bytes
+  const raw = new TextDecoder('latin1').decode(new Uint8Array(buf));
+  const parts = [];
+  const tjRe = /\\(([^()\\\\]{{2,200}})\\)\\s*Tj/g;
+  let m;
+  while ((m = tjRe.exec(raw)) !== null) parts.push(m[1]);
+  return (parts.join(' ') + ' ' + raw.replace(/[^A-Za-z0-9+#.\\s-]/g, ' ')).trim();
 }}
 
 document.getElementById('upload-btn').addEventListener('click', async () => {{
@@ -1597,12 +1743,27 @@ document.getElementById('upload-btn').addEventListener('click', async () => {{
   statusEl.textContent = 'Parsing resume and matching jobs...';
 
   if (!LIVE_API) {{
-    if (/\\.(txt|md)$/i.test(file.name)) {{
-      clientScoreText(await file.text(), file.name);
+    try {{
+      let txt = '';
+      if (/\\.(txt|md)$/i.test(file.name)) {{
+        txt = await file.text();
+      }} else if (/\\.docx$/i.test(file.name)) {{
+        txt = await extractDocxTextBrowser(await file.arrayBuffer());
+      }} else if (/\\.pdf$/i.test(file.name)) {{
+        txt = await extractPdfTextBrowser(await file.arrayBuffer());
+      }} else {{
+        txt = await file.text();
+      }}
+      if (!txt || txt.trim().length < 5) {{
+        statusEl.textContent = 'Could not extract text from this file. Try a text-based PDF, DOCX, MD, or TXT.';
+        return;
+      }}
+      clientScoreText(txt, file.name);
+      return;
+    }} catch (err) {{
+      statusEl.textContent = 'Resume parse error: ' + err.message;
       return;
     }}
-    alert('PDF/DOCX upload requires live server mode (http://127.0.0.1:8787/).');
-    return;
   }}
 
   const buf = await file.arrayBuffer();
@@ -1641,12 +1802,15 @@ document.getElementById('use-cv-btn').addEventListener('click', async () => {{
 let currentFiltered = [];
 
 async function autoApplyJob(id) {{
-  if (!LIVE_API) {{
-    alert('Auto Apply requires live server mode (http://127.0.0.1:8787/).');
-    return;
-  }}
   const job = DATA.jobs.find(j => j.id === id);
   if (!job) return;
+  if (!LIVE_API) {{
+    const link = job.apply_url || job.url;
+    if (link) window.open(link, '_blank', 'noopener');
+    const logEl = document.getElementById('apply-log');
+    logEl.textContent = `Opened ${{job.company}} application link! For full automatic Chrome profile-fill + 30s N/A fallback, run .\\run_dashboard.bat locally.`;
+    return;
+  }}
   const submit = document.getElementById('apply-mode').value === 'submit';
   const logEl = document.getElementById('apply-log');
   const btn = document.querySelector(`button[data-apply-id="${{CSS.escape(id)}}"]`);
@@ -1789,7 +1953,13 @@ document.getElementById('auto-apply-continue-btn').addEventListener('click', () 
 }});
 
 async function deleteSavedAnswer(name) {{
-  if (!LIVE_API) return;
+  if (!LIVE_API) {{
+    DATA.answersList = (DATA.answersList || []).filter(a => a.name !== name);
+    saveWebState();
+    renderHeaderAndCards();
+    renderTable();
+    return;
+  }}
   const res = await fetch('/api/answers/delete', {{
     method: 'POST',
     headers: {{ 'Content-Type': 'application/json' }},
@@ -1803,14 +1973,20 @@ async function deleteSavedAnswer(name) {{
 }}
 
 document.getElementById('save-answer-btn').addEventListener('click', async () => {{
-  if (!LIVE_API) {{
-    alert('Saving answers requires live server mode (http://127.0.0.1:8787/).');
-    return;
-  }}
   const name = document.getElementById('ans-question').value.trim();
   const value = document.getElementById('ans-value').value.trim();
   if (!name || !value) {{
     alert('Please enter both Question and Answer.');
+    return;
+  }}
+  if (!LIVE_API) {{
+    DATA.answersList = (DATA.answersList || []).filter(a => a.name !== name);
+    DATA.answersList.unshift({{ name, value, source: 'browser', updated: new Date().toISOString().slice(0, 19).replace('T', ' ') }});
+    document.getElementById('ans-question').value = '';
+    document.getElementById('ans-value').value = '';
+    saveWebState();
+    renderHeaderAndCards();
+    renderTable();
     return;
   }}
   const res = await fetch('/api/answers', {{
@@ -1842,7 +2018,7 @@ function renderAnswersPanel() {{
     <td>${{esc(a.value)}}</td>
     <td><span class="pill ats">${{esc(a.source)}}</span></td>
     <td>${{esc(a.updated || '—')}}</td>
-    <td>${{LIVE_API ? `<button class="btn-secondary" style="padding:4px 9px;font-size:12px;" data-name="${{esc(a.name)}}" onclick="deleteSavedAnswer(this.dataset.name)">Delete</button>` : '—'}}</td>
+    <td><button class="btn-secondary" style="padding:4px 9px;font-size:12px;" data-name="${{esc(a.name)}}" onclick="deleteSavedAnswer(this.dataset.name)">Delete</button></td>
   </tr>`).join('');
 }}
 
@@ -2124,12 +2300,10 @@ function renderTable() {{
     const terms = (j.matchedTerms || []).join(', ');
     const stBucket = statusBucket(j.status);
     const stCls = (j.status || '').toLowerCase() === 'saved' ? 'st-saved' : `st-${{stBucket}}`;
-    const stCell = LIVE_API
-      ? `<select class="row-status ${{stCls}}" onchange="updateJobStatus('${{esc(j.id)}}', this.value)">
+    const stCell = `<select class="row-status ${{stCls}}" onchange="updateJobStatus('${{esc(j.id)}}', this.value)">
           ${{['new','saved','filled','applied','shortlisted','interview','skipped','rejected'].map(s => `<option value="${{s}}" ${{j.status === s ? 'selected' : ''}}>${{s}}</option>`).join('')}}
-         </select>`
-      : `<span class="pill ${{stCls}}">${{esc(j.status)}}</span>`;
-    const applyBtn = LIVE_API && link
+         </select>`;
+    const applyBtn = link
       ? `<button class="btn-primary" style="padding:4px 9px;font-size:12px;" data-apply-id="${{esc(j.id)}}" onclick="autoApplyJob('${{esc(j.id)}}')">Auto Apply</button>`
       : '';
     return `<tr>
@@ -2146,7 +2320,7 @@ function renderTable() {{
       <td>${{esc(j.source)}}</td>
       <td style="white-space:nowrap;display:flex;gap:6px;align-items:center;">
         ${{applyBtn}}
-        ${{LIVE_API ? `<button class="btn-tracker" style="padding:4px 8px;font-size:12px;" onclick="openJobDetails('${{esc(j.id)}}')">Details</button>` : ''}}
+        <button class="btn-tracker" style="padding:4px 8px;font-size:12px;" onclick="openJobDetails('${{esc(j.id)}}')">Details</button>
         ${{link ? `<a class="btn" href="${{esc(link)}}" target="_blank" rel="noopener">Open</a>` : '—'}}
       </td>
     </tr>`;
@@ -2394,9 +2568,15 @@ document.getElementById('next-step-btn').addEventListener('click', () => {{
   if (profileStep < PROFILE_STEPS.length - 1) {{ collectCurrentProfileStepInputs(); profileStep++; renderProfilePanel(); }}
 }});
 document.getElementById('save-profile-btn').addEventListener('click', async () => {{
-  if (!LIVE_API) {{ alert('Saving profile requires live server mode (http://127.0.0.1:8787/).'); return; }}
   collectCurrentProfileStepInputs();
   const msg = document.getElementById('profile-save-msg');
+  if (!LIVE_API) {{
+    saveWebState();
+    msg.textContent = 'Profile saved in browser!';
+    renderHeaderAndCards();
+    renderProfilePanel();
+    return;
+  }}
   msg.textContent = 'Saving...';
   const res = await fetch('/api/profile', {{
     method: 'POST',
@@ -2416,12 +2596,22 @@ let activeModalJobId = '';
 function closeJobModal() {{ document.getElementById('job-modal').style.display = 'none'; }}
 
 async function openJobDetails(jobId) {{
-  if (!LIVE_API) return;
   activeModalJobId = jobId;
-  const res = await fetch('/api/job-details?id=' + encodeURIComponent(jobId));
-  if (!res.ok) return;
-  const d = await res.json();
   const localJob = DATA.jobs.find(x => x.id === jobId) || {{}};
+  let d = {{}};
+  if (LIVE_API) {{
+    const res = await fetch('/api/job-details?id=' + encodeURIComponent(jobId));
+    if (!res.ok) return;
+    d = await res.json();
+  }} else {{
+    const savedTr = (window._webTracking && window._webTracking[jobId]) || {{}};
+    d = Object.assign({{
+      job_id: jobId,
+      application_id: String(jobId).slice(0, 8).toUpperCase(),
+      status: localJob.status || 'new',
+      offer_status: 'Pending',
+    }}, savedTr);
+  }}
   if (!d.company) d.company = localJob.company || '';
   if (!d.title) d.title = localJob.title || '';
   if (!d.url) d.url = localJob.apply_url || localJob.url || '';
@@ -2454,11 +2644,22 @@ async function openJobDetails(jobId) {{
 }}
 
 document.getElementById('save-job-details-btn').addEventListener('click', async () => {{
-  if (!LIVE_API || !activeModalJobId) return;
+  if (!activeModalJobId) return;
   const payload = {{ id: activeModalJobId }};
   document.querySelectorAll('#modal-fields [data-jf]').forEach(el => {{
     payload[el.dataset.jf] = el.value;
   }});
+  if (!LIVE_API) {{
+    window._webTracking = window._webTracking || {{}};
+    window._webTracking[activeModalJobId] = payload;
+    const job = DATA.jobs.find(j => j.id === activeModalJobId);
+    if (job) job.status = payload.status;
+    document.getElementById('modal-save-msg').textContent = 'Saved in browser!';
+    saveWebState();
+    renderHeaderAndCards();
+    renderTable();
+    return;
+  }}
   const res = await fetch('/api/job-details', {{
     method: 'POST',
     headers: {{ 'Content-Type': 'application/json' }},
@@ -2485,9 +2686,102 @@ document.getElementById('theme-toggle').addEventListener('click', () => {{
   applyTheme(document.body.classList.contains('dark') ? 'light' : 'dark');
 }});
 
+function inferBrowserCity(loc) {{
+  const s = (loc || '').toLowerCase();
+  if (/hyderabad/.test(s)) return 'hyderabad';
+  if (/mumbai|thane/.test(s)) return 'mumbai';
+  if (/chennai/.test(s)) return 'chennai';
+  if (/pune|puney/.test(s)) return 'pune';
+  if (/bangalore|bengaluru|banglore/.test(s)) return 'bangalore';
+  if (/delhi|ncr|gurugram|gurgaon|noida/.test(s)) return 'delhi-ncr';
+  if (/india|kolkata|ahmedabad|kochi|jaipur|chandigarh/.test(s)) return 'other-india';
+  return '';
+}}
+
+function inferBrowserExp(title) {{
+  const t = title || '';
+  if (/\\b(director|vp|head|chief|architect|fellow)\\b/i.test(t)) return {{ expLevel: 'experienced', expMin: 10, expMax: null, expLabel: '10+ yrs (Lead/Dir)' }};
+  if (/\\b(senior|sr\\.?|staff|principal|lead|manager)\\b/i.test(t)) return {{ expLevel: 'experienced', expMin: 5, expMax: null, expLabel: '5+ yrs (Senior/Lead)' }};
+  if (/\\b(fresher|entry|junior|jr\\.?|associate|intern|graduate|trainee|engineer\\s+i\\b)\\b/i.test(t)) return {{ expLevel: 'fresher', expMin: 0, expMax: 2, expLabel: '0-2 yrs (Fresher/Entry)' }};
+  return {{ expLevel: 'entry-friendly', expMin: null, expMax: null, expLabel: '' }};
+}}
+
+async function clientRefreshFreshJobs() {{
+  const btn = document.getElementById('refresh-jobs-btn');
+  const logEl = document.getElementById('apply-log');
+  btn.disabled = true;
+  btn.textContent = 'Scanning Fresh Jobs...';
+  logEl.textContent = 'Fetching live open roles across Indian tech companies...';
+  const ghBoards = [
+    ['Razorpay', 'razorpaysoftwareprivatelimited'], ['Zenoti', 'zenoti'], ['Postman', 'postman'],
+    ['BrowserStack', 'browserstack'], ['Druva', 'druva'], ['InMobi', 'inmobi'],
+    ['HighRadius', 'highradius'], ['Observe.AI', 'observeai'], ['MongoDB', 'mongodb'], ['Databricks', 'databricks']
+  ];
+  const lvBoards = [['Paytm', 'paytm'], ['Meesho', 'meesho'], ['CRED', 'cred'], ['Zeta', 'zeta']];
+  const abBoards = [['Atlan', 'atlan'], ['Hasura', 'hasura']];
+
+  const fetched = [];
+  const tasks = [
+    ...ghBoards.map(async ([comp, slug]) => {{
+      const r = await fetch(`https://boards-api.greenhouse.io/v1/boards/${{slug}}/jobs`);
+      if (!r.ok) return;
+      const d = await r.json();
+      for (const j of (d.jobs || [])) {{
+        const loc = j.location?.name || '';
+        const city = inferBrowserCity(loc);
+        if (!city) continue;
+        fetched.push({{ id: 'web-gh-' + j.id, company: comp, title: j.title || '', location: loc, url: j.absolute_url || '', apply_url: j.absolute_url || '', status: 'new', ats: 'greenhouse', source: 'startups-india', postedAt: j.updated_at || '', indiaCity: city, ...inferBrowserExp(j.title) }});
+      }}
+    }}),
+    ...lvBoards.map(async ([comp, slug]) => {{
+      const r = await fetch(`https://api.lever.co/v0/postings/${{slug}}?mode=json`);
+      if (!r.ok) return;
+      const arr = await r.json();
+      for (const j of (Array.isArray(arr) ? arr : [])) {{
+        const loc = j.categories?.location || '';
+        const city = inferBrowserCity(loc);
+        if (!city) continue;
+        fetched.push({{ id: 'web-lv-' + j.id, company: comp, title: j.text || '', location: loc, url: j.hostedUrl || '', apply_url: j.applyUrl || j.hostedUrl || '', status: 'new', ats: 'lever', source: 'startups-india', postedAt: j.createdAt ? new Date(j.createdAt).toISOString() : '', indiaCity: city, ...inferBrowserExp(j.text) }});
+      }}
+    }}),
+    ...abBoards.map(async ([comp, slug]) => {{
+      const r = await fetch(`https://api.ashbyhq.com/posting-api/job-board/${{slug}}`);
+      if (!r.ok) return;
+      const d = await r.json();
+      for (const j of (d.jobs || [])) {{
+        const loc = j.location || '';
+        const city = inferBrowserCity(loc);
+        if (!city) continue;
+        fetched.push({{ id: 'web-ab-' + (j.id || j.jobUrl), company: comp, title: j.title || '', location: loc, url: j.jobUrl || '', apply_url: j.applyUrl || j.jobUrl || '', status: 'new', ats: 'ashby', source: 'startups-india', postedAt: j.publishedAt || '', indiaCity: city, ...inferBrowserExp(j.title) }});
+      }}
+    }}),
+  ];
+
+  await Promise.allSettled(tasks);
+  const existingKeys = new Set(DATA.jobs.map(j => `${{(j.company||'').toLowerCase()}}::${{(j.title||'').toLowerCase()}}`));
+  let added = 0;
+  for (const fj of fetched) {{
+    const k = `${{fj.company.toLowerCase()}}::${{fj.title.toLowerCase()}}`;
+    if (!existingKeys.has(k)) {{
+      existingKeys.add(k);
+      DATA.jobs.push(fj);
+      added++;
+    }}
+  }}
+  if (DATA.activeResume?.skills) scoreJobsInBrowser(DATA.activeResume.skills);
+  DATA.totalJobs = DATA.jobs.length;
+  DATA.companiesCount = new Set(DATA.jobs.map(j => j.company).filter(Boolean)).size;
+  saveWebState();
+  renderHeaderAndCards();
+  renderTable();
+  logEl.textContent = `Fresh jobs synced live: +${{added}} Indian role(s) added (${{DATA.totalJobs}} total tracked).`;
+  btn.disabled = false;
+  btn.innerHTML = '&#x21bb; Fresh Jobs';
+}}
+
 document.getElementById('refresh-jobs-btn').addEventListener('click', async () => {{
   if (!LIVE_API) {{
-    alert('Fresh job scanning requires live server mode (http://127.0.0.1:8787/).');
+    await clientRefreshFreshJobs();
     return;
   }}
   const btn = document.getElementById('refresh-jobs-btn');
@@ -2515,6 +2809,8 @@ document.getElementById('refresh-jobs-btn').addEventListener('click', async () =
 }});
 
 applyTheme((() => {{ try {{ return localStorage.getItem('careerops_theme'); }} catch (_) {{ return 'light'; }} }})() || 'light');
+loadWebState();
+if (DATA.activeResume) activeTab = 'matched';
 renderHeaderAndCards();
 renderTable();
 </script>
