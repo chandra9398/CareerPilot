@@ -23,8 +23,13 @@ CareerPilot is an all-in-one job discovery, resume matching, and automated appli
 
 ## Single Command to Clone & Setup
 
-### Windows (PowerShell / Command Prompt)
+### Windows PowerShell (Windows 10 / 11)
 ```powershell
+git clone https://github.com/chandra9398/CareerPilot.git; if ($?) { cd CareerPilot; pip install -r requirements.txt; npm install --prefix career-ops; npx --prefix career-ops playwright install chromium; Copy-Item career-ops\.env.example career-ops\.env }
+```
+
+### Windows CMD (Command Prompt)
+```bat
 git clone https://github.com/chandra9398/CareerPilot.git && cd CareerPilot && pip install -r requirements.txt && npm install --prefix career-ops && npx --prefix career-ops playwright install chromium && copy career-ops\.env.example career-ops\.env
 ```
 
